@@ -203,7 +203,7 @@ class PRGTOKApp(ctk.CTk):
         self.main = ctk.CTkFrame(self, corner_radius=0, fg_color=RENK_ANA_ARKA)
         self.main.grid(row=0, column=1, sticky="nsew")
         self.main.grid_columnconfigure(0, weight=1)
-        self.main.grid_rowconfigure(7, weight=1)
+        self.main.grid_rowconfigure(7, weight=1, minsize=110)
 
         self.top_bar = ctk.CTkFrame(self.main, fg_color="transparent")
         self.top_bar.grid(row=1, column=0, padx=18, pady=(12, 0), sticky="ew")
@@ -331,7 +331,7 @@ class PRGTOKApp(ctk.CTk):
         def uyum(event):
             if event.widget is not self:
                 return
-            oran = self._get_widget_scaling()
+            oran = self.main._get_widget_scaling()
             w, h = event.width/oran, event.height/oran
             n = max(2,min(5,int((w-310)/155)))
             durum = (n,h<560)
@@ -342,7 +342,7 @@ class PRGTOKApp(ctk.CTk):
                 val.master.grid_configure(row=i//n,column=i%n,padx=2,pady=2)
             for i in range(5):
                 self.cat_frame.grid_columnconfigure(i,weight=int(i<n),uniform="sayi")
-            self.cat_frame.configure(height=68 if h<560 else 115)
+            self.cat_frame.configure(height=48 if h<560 else 105)
             if h<560:
                 self.stats_frame.grid_remove()
             else:

@@ -49,7 +49,14 @@ if __name__ == "__main__":
     app.update()
     app.tablo_doldur(df)
     app.update()
-    assert app.tree.winfo_ismapped()
+    errors=[]
+    app.report_callback_exception=lambda exc,val,tb: errors.append(str(val))
+    app.after(1500, app.quit)
+    app.mainloop()
+    for w in (app,app.main,app.table_frame,app.tree):
+        print(w.winfo_geometry(),w.winfo_ismapped())
+    assert not errors,errors
+    assert app.tree.winfo_ismapped() and app.tree.winfo_height()>35
     app.tablo_doldur(m.pd.concat([df]*301, ignore_index=True))
     app._sayfa_goster(1)
     assert len(app.tree.get_children())==1

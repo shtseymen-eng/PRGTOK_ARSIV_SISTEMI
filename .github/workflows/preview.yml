@@ -27,7 +27,7 @@ jobs:
           app.state("normal")
           app.update()
           app.maxsize(1600,1200)
-          app.geometry("1266x960+0+0")
+          app.geometry("1000x708+0+0")
           app.after(900,app.quit)
           app.mainloop()
           hwnd=win32gui.GetParent(app.winfo_id())

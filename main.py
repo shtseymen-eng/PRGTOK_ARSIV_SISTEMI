@@ -229,9 +229,10 @@ class PRGTOKApp(ctk.CTk):
         )
         self.son_tarama_label.grid(row=1, column=0, padx=(12, 4), sticky="e")
 
-        self.progress_frame = ctk.CTkFrame(self.main, fg_color="transparent")
+        self.progress_frame = ctk.CTkFrame(self.main, height=1, fg_color="transparent")
         self.progress_frame.grid(row=2, column=0, padx=18, pady=(8, 0), sticky="ew")
         self.progress_frame.grid_columnconfigure(0, weight=1)
+        self.progress_frame.grid_remove()
         self.progress_bar = ctk.CTkProgressBar(self.progress_frame)
         self.progress_bar.set(0)
         self.progress_label = ctk.CTkLabel(
@@ -259,8 +260,11 @@ class PRGTOKApp(ctk.CTk):
             val.pack(pady=0)
             self.stat_labels[key] = val
 
-        self.cat_frame = ctk.CTkScrollableFrame(self.main, height=115, fg_color=RENK_PANEL, corner_radius=12)
-        self.cat_frame.grid(row=5, column=0, padx=18, pady=8, sticky="ew")
+        self.cat_host = ctk.CTkFrame(self.main,height=115,fg_color=RENK_PANEL)
+        self.cat_host.grid(row=5,column=0,padx=12,pady=4,sticky="ew")
+        self.cat_host.pack_propagate(False)
+        self.cat_frame = ctk.CTkScrollableFrame(self.cat_host, height=115, fg_color=RENK_PANEL, corner_radius=12)
+        self.cat_frame.pack(fill="both",expand=True)
         for i in range(4):
             self.cat_frame.grid_columnconfigure(i, weight=1)
 
@@ -342,7 +346,7 @@ class PRGTOKApp(ctk.CTk):
                 val.master.grid_configure(row=i//n,column=i%n,padx=2,pady=2)
             for i in range(5):
                 self.cat_frame.grid_columnconfigure(i,weight=int(i<n),uniform="sayi")
-            self.cat_frame.configure(height=48 if h<560 else 105)
+            self.cat_host.configure(height=60 if h<560 else 115)
             if h<560:
                 self.stats_frame.grid_remove()
             else:
@@ -422,12 +426,14 @@ class PRGTOKApp(ctk.CTk):
         self._tarama_guncellemeleri.put(("durum", mesaj))
 
     def _ilerleme_goster(self):
+        self.progress_frame.grid()
         self.progress_bar.set(0)
         self.progress_bar.grid(row=0, column=0, sticky="ew", pady=(0, 4))
         self.progress_label.grid(row=1, column=0, sticky="w")
         self.progress_label.configure(text="0 / 0  (%0)")
 
     def _ilerleme_gizle(self):
+        self.progress_frame.grid_remove()
         self.progress_bar.grid_forget()
         self.progress_label.grid_forget()
 

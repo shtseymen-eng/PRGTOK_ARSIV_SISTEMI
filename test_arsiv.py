@@ -56,7 +56,8 @@ if __name__ == "__main__":
     for w in (app,app.main,app.table_frame,app.tree):
         print(w.winfo_geometry(),w.winfo_ismapped())
     assert not errors,errors
-    assert app.tree.winfo_ismapped() and app.tree.winfo_height()>35
+    assert app.tree.winfo_ismapped() and app.tree.winfo_height()>120
+    assert app.status.winfo_y()+app.status.winfo_height()<=app.main.winfo_height()
     app.tablo_doldur(m.pd.concat([df]*301, ignore_index=True))
     app._sayfa_goster(1)
     assert len(app.tree.get_children())==1

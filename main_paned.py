@@ -195,8 +195,8 @@ class ManualCorrectionApp:
     def __init__(self, root):
         self.root = root
         self.root.title(APP_TITLE)
-        self.root.geometry("1500x850")
-        self.root.minsize(1250, 720)
+        self.root.geometry("1080x640")
+        self.root.minsize(710, 410)
         self.root.configure(bg=COLORS["bg"])
 
         # Uygulama ikonu
@@ -390,7 +390,7 @@ class ManualCorrectionApp:
 
         # ── Sol: Dosya listesi ─────────────────────────────────────────
         self.list_frame = tk.Frame(self.paned, bg=COLORS["sidebar"])
-        self.paned.add(self.list_frame, minsize=260, width=360)
+        self.paned.add(self.list_frame, minsize=150, width=230)
 
         list_header = tk.Frame(self.list_frame, bg=COLORS["sidebar"])
         list_header.pack(fill="x", padx=12, pady=(12, 6))
@@ -468,7 +468,7 @@ class ManualCorrectionApp:
 
         # ── Orta: PDF önizleme ─────────────────────────────────────────
         preview_outer = tk.Frame(self.paned, bg=COLORS["panel"])
-        self.paned.add(preview_outer, minsize=420, width=720)
+        self.paned.add(preview_outer, minsize=170, width=495)
 
         preview_header = tk.Frame(preview_outer, bg=COLORS["card"])
         preview_header.pack(fill="x")
@@ -514,8 +514,18 @@ class ManualCorrectionApp:
         self.preview_canvas.bind("<B1-Motion>",     self.do_pan)
 
         # ── Sağ: Form alanı ───────────────────────────────────────────
-        self.form_frame = tk.Frame(self.paned, bg=COLORS["panel"])
-        self.paned.add(self.form_frame, minsize=330, width=400)
+        panel = tk.Frame(self.paned, bg=COLORS["panel"])
+        self.paned.add(panel, minsize=285, width=330)
+        canvas = tk.Canvas(panel, bg=COLORS["panel"], highlightthickness=0)
+        scroll = ttk.Scrollbar(panel, orient="vertical", command=canvas.yview)
+        scroll.pack(side="right", fill="y")
+        canvas.configure(yscrollcommand=scroll.set)
+        canvas.pack(fill="both", expand=True)
+        self.form_frame = tk.Frame(canvas, bg=COLORS["panel"])
+        item = canvas.create_window(0,0,window=self.form_frame,anchor="nw")
+        canvas.bind("<Configure>",lambda e: canvas.itemconfigure(item,width=e.width))
+        self.form_frame.bind("<Configure>",lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        self.root.after(160, lambda: self.root.state("zoomed") if sys.platform=="win32" else None)
 
         def section(parent, title):
             """Başlıklı bölüm ayırıcısı."""
@@ -976,6 +986,8 @@ class ManualCorrectionApp:
 
     def target_folder_for_doc_type(self, doc_type: str, dosya: Path) -> Path:
         kok = self.archive_root
+        if TARIHI_GECMIS in dosya.parts and kok.name != TARIHI_GECMIS:
+            kok = kok / TARIHI_GECMIS
         if dosya.suffix.lower() != ".pdf":
             kok = kok / "FARKLI FORMAT DOSYALAR" / dosya.suffix[1:].upper()
         return kok / DOCUMENT_TYPES[doc_type]

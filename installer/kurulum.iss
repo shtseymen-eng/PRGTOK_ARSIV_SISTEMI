@@ -4,7 +4,7 @@
 ; menusu kisayollarini otomatik olusturmak; dogru ikonu kullanmak.
 
 #define MyAppName "PRGTOK Arsiv Sistemi"
-#define MyAppVersion "2.7.0"
+#define MyAppVersion "2.8.0"
 #define MyAppPublisher "Poliport"
 #define MyAppExeName "PRGTOK_ARSIV_SISTEMI.exe"
 

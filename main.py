@@ -12,6 +12,7 @@
 #   - Logo gorunur sekilde sol menude buyutuldu.
 # ============================================================================
 
+import sys
 import os
 import platform
 import subprocess
@@ -70,8 +71,9 @@ class PRGTOKApp(ctk.CTk):
     def __init__(self):
         super().__init__()
         self.title(APP_TITLE)
-        self.geometry("1450x880")
-        self.minsize(1180, 760)
+        self.geometry("1050x630")
+        self.after(180, lambda: self.state("zoomed") if sys.platform=="win32" else None)
+        self.minsize(700, 410)
         self.configure(fg_color=RENK_ANA_ARKA)
 
         self.ana_klasor = ctk.StringVar(value="Henüz klasör seçilmedi")
@@ -111,11 +113,11 @@ class PRGTOKApp(ctk.CTk):
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)
 
-        self.sidebar = ctk.CTkFrame(self, width=245, corner_radius=0, fg_color=RENK_SIDEBAR)
+        self.sidebar = ctk.CTkScrollableFrame(self, width=218, corner_radius=0, fg_color=RENK_SIDEBAR)
         self.sidebar.grid(row=0, column=0, sticky="nsew")
         self.sidebar.grid_rowconfigure(20, weight=1)
 
-        logo = self._img("logo.png", (84, 84))
+        logo = self._img("logo.png", (44, 44))
         self.logo_button = ctk.CTkButton(
             self.sidebar, image=logo, text="" if logo else "Poliport",
             fg_color="transparent", hover_color="#0B2A44", command=self.anasayfa
@@ -148,7 +150,7 @@ class PRGTOKApp(ctk.CTk):
         # sidebar'a daha rahat sigsin.
         for i, (txt, cmd) in enumerate(menu, start=3):
             ctk.CTkButton(
-                self.sidebar, text=txt, anchor="w", height=30, font=("Arial", 12), command=cmd
+                self.sidebar, text=txt, anchor="w", height=26, font=("Arial", 12), command=cmd
             ).grid(row=i, column=0, padx=14, pady=2, sticky="ew")
 
         ctk.CTkLabel(
@@ -157,34 +159,34 @@ class PRGTOKApp(ctk.CTk):
         ).grid(row=10, column=0, padx=24, pady=(10, 3), sticky="ew")
 
         ctk.CTkButton(
-            self.sidebar, text="📂 Klasör Seç", height=32, font=("Arial", 12), command=self.klasor_sec
+            self.sidebar, text="📂 Klasör Seç", height=27, font=("Arial", 12), command=self.klasor_sec
         ).grid(row=11, column=0, padx=16, pady=2, sticky="ew")
 
         self.btn_tara = ctk.CTkButton(
-            self.sidebar, text="🚀 Klasörü Tara", height=32, font=("Arial", 12),
+            self.sidebar, text="🚀 Klasörü Tara", height=27, font=("Arial", 12),
             fg_color="#0B7A32", hover_color="#0A632A", command=self.tara
         )
         self.btn_tara.grid(row=12, column=0, padx=16, pady=2, sticky="ew")
 
         self.btn_yenile = ctk.CTkButton(
-            self.sidebar, text="🔄 Yenile", height=30, font=("Arial", 12), fg_color="#27394A", command=self.yenile_ve_tara
+            self.sidebar, text="🔄 Yenile", height=26, font=("Arial", 12), fg_color="#27394A", command=self.yenile_ve_tara
         )
         self.btn_yenile.grid(row=13, column=0, padx=16, pady=2, sticky="ew")
 
         self.btn_zorla = ctk.CTkButton(
-            self.sidebar, text="♻️ Okunamayanları Tekrar Dene", height=32, font=("Arial", 12),
+            self.sidebar, text="♻️ Okunamayanları Tekrar Dene", height=27, font=("Arial", 12),
             fg_color="#6B2F00", hover_color="#8B3D00", command=self.zorla_oku
         )
         self.btn_zorla.grid(row=14, column=0, padx=16, pady=2, sticky="ew")
 
         self.btn_tumunu = ctk.CTkButton(
-            self.sidebar, text="🧠 Tümünü Yeniden Tara", height=32, font=("Arial", 12),
+            self.sidebar, text="🧠 Tümünü Yeniden Tara", height=27, font=("Arial", 12),
             fg_color="#5A1E8C", hover_color="#7327B0", command=self.tumunu_yeniden_tara
         )
         self.btn_tumunu.grid(row=15, column=0, padx=16, pady=2, sticky="ew")
 
         self.btn_tarih = ctk.CTkButton(
-            self.sidebar, text="📅 Tarih Kontrolü (PDF)", height=32, font=("Arial", 12),
+            self.sidebar, text="📅 Tarih Kontrolü (PDF)", height=27, font=("Arial", 12),
             command=self.tarih_sorgula,
         )
         self.btn_tarih.grid(row=16, column=0, padx=16, pady=2, sticky="ew")
@@ -203,20 +205,6 @@ class PRGTOKApp(ctk.CTk):
         self.main.grid_columnconfigure(0, weight=1)
         self.main.grid_rowconfigure(7, weight=1)
 
-        # Ust banner: gercek bir gorsel (liman/tesis fotografi) varsa orana
-        # uygun, asiri ezilmeyecek bir yukseklikte (120px) gosterilir.
-        # Resim yoksa kompakt koyu baslik seridi (60px) gosterilir, boylece
-        # bos/beyaz alan kalmaz.
-        header_img = self._img("header.jpg", (1190, 120)) or self._img("terminal.jpg", (1190, 120))
-        if header_img:
-            self.header = ctk.CTkLabel(self.main, image=header_img, text="", height=120)
-        else:
-            self.header = ctk.CTkLabel(
-                self.main, text="PRGTOK Arşiv Sistemi", font=("Arial", 18, "bold"),
-                height=60, fg_color=RENK_PANEL, text_color=RENK_METIN_KOYU
-            )
-        self.header.grid(row=0, column=0, sticky="ew")
-
         self.top_bar = ctk.CTkFrame(self.main, fg_color="transparent")
         self.top_bar.grid(row=1, column=0, padx=18, pady=(12, 0), sticky="ew")
         self.top_bar.grid_columnconfigure(0, weight=1)
@@ -226,20 +214,20 @@ class PRGTOKApp(ctk.CTk):
         self.path_bar.grid_columnconfigure(1, weight=1)
 
         ctk.CTkLabel(self.path_bar, text="Seçili Klasör:", font=("Arial", 13, "bold")).grid(
-            row=0, column=0, padx=12, pady=9
+            row=0, column=0, padx=12, pady=3
         )
         ctk.CTkEntry(self.path_bar, textvariable=self.ana_klasor).grid(
-            row=0, column=1, padx=8, pady=9, sticky="ew"
+            row=0, column=1, padx=8, pady=3, sticky="ew"
         )
         ctk.CTkButton(self.path_bar, text="Seç", width=90, command=self.klasor_sec).grid(
-            row=0, column=2, padx=8, pady=9
+            row=0, column=2, padx=8, pady=3
         )
 
         self.son_tarama_label = ctk.CTkLabel(
             self.top_bar, text="Son tarama: —", font=("Arial", 12, "bold"),
             text_color="#83E0FF", anchor="e"
         )
-        self.son_tarama_label.grid(row=0, column=1, padx=(12, 4), sticky="e")
+        self.son_tarama_label.grid(row=1, column=0, padx=(12, 4), sticky="e")
 
         self.progress_frame = ctk.CTkFrame(self.main, fg_color="transparent")
         self.progress_frame.grid(row=2, column=0, padx=18, pady=(8, 0), sticky="ew")
@@ -266,12 +254,12 @@ class PRGTOKApp(ctk.CTk):
         for i, (key, label) in enumerate(stat_names):
             card = ctk.CTkFrame(self.stats_frame, fg_color=RENK_KART, corner_radius=12)
             card.grid(row=0, column=i, padx=6, sticky="ew")
-            ctk.CTkLabel(card, text=label, font=("Arial", 12)).pack(pady=(9, 1))
-            val = ctk.CTkLabel(card, text="0", font=("Arial", 24, "bold"))
-            val.pack(pady=(0, 9))
+            ctk.CTkLabel(card, text=label, font=("Arial", 12)).pack(pady=0)
+            val = ctk.CTkLabel(card, text="0", font=("Arial", 17, "bold"))
+            val.pack(pady=0)
             self.stat_labels[key] = val
 
-        self.cat_frame = ctk.CTkFrame(self.main, fg_color=RENK_PANEL, corner_radius=12)
+        self.cat_frame = ctk.CTkScrollableFrame(self.main, height=115, fg_color=RENK_PANEL, corner_radius=12)
         self.cat_frame.grid(row=5, column=0, padx=18, pady=8, sticky="ew")
         for i in range(4):
             self.cat_frame.grid_columnconfigure(i, weight=1)
@@ -282,13 +270,13 @@ class PRGTOKApp(ctk.CTk):
             ("T9", "T9"),
             ("RUHSAT", "RUHSAT"),
             ("TASIT KARTI", "TAŞIT KARTI"),
-            ("TASIT UYGUNLUK MUAYENE SERTIFIKASI", "UYGUNLUK MUAYENE SERTİFİKASI"),
+            ("TASIT UYGUNLUK MUAYENE SERTIFIKASI", "Muayene sertifikası"),
             ("TASIT UYGUNLUK GECICI BELGE", "UYGUNLUK GEÇİCİ BELGE"),
             ("TRAFIK SIGORTASI", "TRAFIK SIGORTASI"),
             ("TEHLIKELI MADDE SIGORTASI", "TEHLIKELI MADDE SIGORTASI"),
             ("FENNI MUAYENE", "FENNI MUAYENE"),
             ("SIZDIRMAZLIK", "SIZDIRMAZLIK"),
-            ("YUKSEKTE CALISABILIR SAGLIK RAPORU", "YUKSEKTE CALISABILIR SAGLIK RAPORU"),
+            ("YUKSEKTE CALISABILIR SAGLIK RAPORU", "Sağlık raporu"),
             ("SRC5", "SRC5"),
             ("YABANCI PLAKA", "YABANCI PLAKA"),
             ("DIGER BELGELER", "DIGER BELGELER"),
@@ -302,9 +290,9 @@ class PRGTOKApp(ctk.CTk):
             r, c = divmod(i, 4)
             box = ctk.CTkFrame(self.cat_frame, fg_color=RENK_KART, corner_radius=10)
             box.grid(row=r, column=c, padx=6, pady=6, sticky="ew")
-            ctk.CTkLabel(box, text=label, font=("Arial", 11, "bold")).pack(anchor="w", padx=10, pady=(8, 0))
-            val = ctk.CTkLabel(box, text="0", font=("Arial", 17, "bold"))
-            val.pack(anchor="w", padx=10, pady=(0, 8))
+            val = ctk.CTkLabel(box, text="0", height=22, font=("Arial", 12, "bold"))
+            val.pack(side="right", padx=4)
+            ctk.CTkLabel(box, text=label, wraplength=115, height=22, font=("Arial", 10)).pack(side="left", padx=3)
             self.cat_labels[cat] = val
 
         self.table_frame = ctk.CTkFrame(self.main, fg_color=RENK_PANEL, corner_radius=12)
@@ -318,23 +306,42 @@ class PRGTOKApp(ctk.CTk):
         self.result_title.grid(row=0, column=0, padx=14, pady=10, sticky="ew")
 
         columns = [
-            "Yeni Dosya Adı", "Belge Türü", "Plaka", "Tank No", "Şasi No",
-            "Yabancı Plaka", "Geçerlilik Tarihi", "Dosya Konumu", "Son İşlem Tarihi", "İşlem Durumu",
+            "Plaka", "Şasi No", "Belge Türü", "İşlem Durumu", "Hata", "Yeni Dosya Adı", "Tank No",
+            "Yabancı Plaka", "Geçerlilik Tarihi", "Dosya Konumu", "Son İşlem Tarihi",
         ]
-        col_widths = {"Yeni Dosya Adı": 220, "Dosya Konumu": 340, "Son İşlem Tarihi": 130}
+        col_widths = {"Hata": 315, "Şasi No": 175, "Belge Türü": 245, "İşlem Durumu": 180,"Yeni Dosya Adı": 220, "Dosya Konumu": 340, "Son İşlem Tarihi": 130}
 
-        self.tree = ttk.Treeview(self.table_frame, columns=columns, show="headings")
+        self.tree = ttk.Treeview(self.table_frame, columns=columns, show="headings", height=5)
         for col in columns:
             self.tree.heading(col, text=col)
-            self.tree.column(col, width=col_widths.get(col, 120), anchor="w")
+            self.tree.column(col, width=col_widths.get(col, 135), stretch=False, anchor="w")
         self.tree.grid(row=1, column=0, padx=12, pady=(0, 12), sticky="nsew")
         self.tree.bind("<Double-1>", self._tabloda_cift_tik)
 
-        ctk.CTkLabel(
-            self.table_frame, text="İpucu: bir satıra çift tıklayarak dosyayı doğrudan açabilirsiniz.",
-            font=("Arial", 11), text_color="#7FA8C9"
-        ).grid(row=2, column=0, padx=14, pady=(0, 8), sticky="w")
-
+        for axis, row, col, sticky in (("x",2,0,"ew"),("y",1,1,"ns")):
+            bar = ttk.Scrollbar(self.table_frame, orient="horizontal" if axis=="x" else "vertical", command=getattr(self.tree,axis+"view"))
+            bar.grid(row=row,column=col,sticky=sticky)
+            self.tree.configure(**{axis+"scrollcommand":bar.set})
+        def uyum(event):
+            if event.widget is not self:
+                return
+            oran = self._get_widget_scaling()
+            w, h = event.width/oran, event.height/oran
+            n = max(2,min(5,int((w-310)/155)))
+            durum = (n,h<560)
+            if getattr(self,"_son_olcu",None)==durum:
+                return
+            self._son_olcu = durum
+            for i, val in enumerate(self.cat_labels.values()):
+                val.master.grid_configure(row=i//n,column=i%n,padx=2,pady=2)
+            for i in range(5):
+                self.cat_frame.grid_columnconfigure(i,weight=int(i<n),uniform="sayi")
+            self.cat_frame.configure(height=68 if h<560 else 115)
+            if h<560:
+                self.stats_frame.grid_remove()
+            else:
+                self.stats_frame.grid()
+        self.bind("<Configure>",uyum,add="+")
         self.status = ctk.CTkLabel(
             self.main, text="● Sistem hazır", anchor="w", text_color="#2E7D32"
         )
@@ -473,13 +480,14 @@ class PRGTOKApp(ctk.CTk):
 
         gosterim_kolonlari = list(self.tree["columns"])
 
-        for _, row in df.fillna("").iterrows():
+        for row in df.fillna("").to_dict("records"):
             tam_yol = row.get("Tam Yol", "") or os.path.join(
                 str(row.get("Yeni Klasör", "")), str(row.get("Yeni Dosya Adı", ""))
             )
             son_islem_tarihi = row.get("İşlem Tarihi", "")
 
             deger_haritasi = {
+                "Hata": row.get("Hata", ""),
                 "Yeni Dosya Adı": row.get("Yeni Dosya Adı", ""),
                 "Belge Türü": row.get("Belge Türü", ""),
                 "Plaka": row.get("Plaka", ""),
@@ -557,7 +565,7 @@ class PRGTOKApp(ctk.CTk):
         onay = messagebox.askyesno(
             "Tümünü Yeniden Tara",
             "Bu işlem desteklenen PDF, Word, Excel ve resim dosyalarını yeniden "
-            "okuyup sınıflandırır. Kontrol Formu klasörü korunur.\n\n"
+            "okuyup sınıflandırır. Tarihi geçmiş klasörü dahildir. Korumalı klasörler atlanır.\n\n"
             "Bu, normal taramadan ÇOK DAHA UZUN sürebilir. Devam edilsin mi?"
         )
         if not onay:
@@ -661,8 +669,8 @@ class PRGTOKApp(ctk.CTk):
             # Yeni Toplevel pencere oluştur
             pencere = Toplevel(self)
             pencere.title("PRGTOK Manuel Düzeltme")
-            pencere.geometry("1500x850")
-            pencere.minsize(1250, 720)
+            pencere.geometry("1080x640")
+            pencere.minsize(710, 410)
 
             # Uygulamayı bu pencereye başlat
             uygulama = mod.ManualCorrectionApp(pencere)

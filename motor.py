@@ -20,7 +20,7 @@ import fitz
 from PIL import Image, ImageOps, ImageSequence
 from docx import Document
 
-SURUM = "2.7.0"
+SURUM = "2.8.0"
 ESKI_DOSYALAR = "ESKI DOSYALAR"
 TARIHI_GECMIS = "TARIHI GECMIS"
 
@@ -343,7 +343,7 @@ def _resim_metni(resim, psm=3):
     if not exe:
         raise RuntimeError("Tesseract OCR bulunamadı.")
     with BytesIO() as veri:
-        resim.save(veri, format="PNG")
+        resim.save(veri, format="PNG", compress_level=1)
         png = veri.getvalue()
 
     ortam = dict(os.environ, OMP_THREAD_LIMIT="1")
@@ -382,33 +382,55 @@ def _kirmizi_serit(resim):
     return False
 
 
+_PDF_LOCK = threading.Lock()
+
+def _pdf_sayfalari(kaynak, ikinci):
+    # PyMuPDF erişimi seri, harici OCR işlemleri paralel.
+    with _PDF_LOCK:
+        pdf = fitz.open(kaynak)
+        adet = len(pdf)
+    try:
+        for i in range(adet):
+            with _PDF_LOCK:
+                sayfa = pdf[i]
+                metin = sayfa.get_text(sort=True).strip()
+                resim = None
+                tur = belge_turu_bul(metin)
+                hazir = (tur == "T9" and plaka_bul(metin) and sasi_bul(metin)) or (tur == SERTIFIKA and sasi_bul(metin))
+                if ikinci or not metin or (not hazir and (sayfa.get_image_info() or "UYGUNLUK" in _klasor_adi_normalize(metin))):
+                    dpi = min(300 if ikinci else 180, max(1,int(3800*72/max(1,sayfa.rect.width,sayfa.rect.height))))
+                    pix = sayfa.get_pixmap(dpi=dpi, colorspace=fitz.csRGB)
+                    resim = Image.frombytes("RGB",(pix.width,pix.height),pix.samples)
+                    del pix
+                del sayfa
+            yield metin, resim
+    finally:
+        with _PDF_LOCK:
+            pdf.close()
+
 def _belge_oku(kaynak, ikinci=False):
     uzanti = kaynak.suffix.lower()
     parcalar = []
     serit = False
     if uzanti in PDF_EXT:
         ocr_hatasi = None
-        with fitz.open(kaynak) as pdf:
-            for sayfa in pdf:
-                metin = sayfa.get_text(sort=True).strip()
-                parcalar.append(metin)
-                uygunluk = "UYGUNLUK BELGE" in _klasor_adi_normalize(" ".join(metin.split()))
-                gorsel = bool(sayfa.get_image_info())
-                if not (ikinci or not metin or gorsel or uygunluk):
-                    continue
-                pix = sayfa.get_pixmap(dpi=300 if ikinci else 180, colorspace=fitz.csRGB)
-                with Image.frombytes("RGB", (pix.width, pix.height), pix.samples) as resim:
-                    serit = serit or _kirmizi_serit(resim)
-                    if not (ikinci or not metin or gorsel):
-                        continue
-                    try:
-                        if ikinci:
-                            with ImageOps.autocontrast(resim.convert("L")) as duz:
-                                parcalar.append(_resim_metni(duz, psm=11))
-                        else:
-                            parcalar.append(_resim_metni(resim))
-                    except (RuntimeError, OSError, subprocess.TimeoutExpired) as hata:
-                        ocr_hatasi = hata
+        for metin, resim in _pdf_sayfalari(kaynak, ikinci):
+            parcalar.append(metin)
+            if resim is None:
+                continue
+            with resim:
+                serit = serit or _kirmizi_serit(resim)
+                try:
+                    if ikinci:
+                        with ImageOps.autocontrast(resim.convert("L")) as duz:
+                            parcalar.append(_resim_metni(duz, psm=11))
+                            if not plaka_bul("\n".join(parcalar)) and belge_turu_bul("\n".join(parcalar), kirmizi_serit=serit) == "T9":
+                                with duz.crop((0,0,duz.width,int(duz.height*.48))) as ust:
+                                    parcalar.append(_resim_metni(ust, psm=6))
+                    else:
+                        parcalar.append(_resim_metni(resim))
+                except (RuntimeError, OSError, subprocess.TimeoutExpired) as hata:
+                    ocr_hatasi = hata
         if ocr_hatasi is not None and not any(parca.strip() for parca in parcalar):
             raise ocr_hatasi
     elif uzanti in RESIM_EXT:
@@ -431,10 +453,36 @@ def _belge_oku(kaynak, ikinci=False):
     return "\n".join(parcalar).strip(), serit
 
 
-def plaka_bul(metin):
-    plakalar = {temizle_ad(m.group().replace(" ", "")) for m in TURK_PLAKA_RE.finditer(metin.upper())}
-    return next(iter(plakalar)) if len(plakalar) == 1 else ""
 
+SERTIFIKA = "TASIT UYGUNLUK MUAYENE SERTIFIKASI"
+_TESCIL = re.compile(r"\b(?:PLAKA(?:SI)?|TESC[I1L]L|REGISTRATION)(?:\s*(?:NUMARASI|NUMARA|NU[.]?|NO[.]?|NUMBER|NR[.]?))?\b")
+_VIN = re.compile(r"\b(?:SAS[IE]|SASE|ARAC TAN[I1]M(?:LAMA)?|TASIT TANIM(?:LAMA)?|VEHICLE IDENTIFICATION|VIN|CHASSIS)(?:\s*(?:NUMARASI|NO|NUMBER))?\b")
+_PLAKA = re.compile(r"(?<![A-Z0-9])(?:0[1-9]|[1-7][0-9]|8[01])[ \t./-]*([A-Z]{1,3}(?:[ \t]+[A-Z]){0,2})[ \t./-]*(\d{2,5})(?![A-Z0-9])")
+
+def plaka_bul(metin):
+    t = _klasor_adi_normalize(metin)
+    # Bir VIN içindeki parçalar ve tarih bileşenleri plaka olamaz.
+    t = SASI_RE.sub(" ", t)
+    t = re.sub(r"\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b", " ", t)
+    def adaylar(x):
+        for m in _PLAKA.finditer(x):
+            harf = ''.join(m[1].split())
+            if harf in {'NO','VIN','UN','ADR','TSE','TR'} or len(harf)>3:
+                continue
+            if 4 <= len(harf)+len(m[2]) <= 6:
+                yield re.sub('[^A-Z0-9]', '', m[0])
+    bulunan = set()
+    for etiket in _TESCIL.finditer(t):
+        alan = t[etiket.end():etiket.end()+100]
+        alan = _VIN.split(alan,1)[0]
+        for satir in alan.splitlines()[:3]:
+            secim = set(adaylar(satir))
+            if secim:
+                bulunan.update(secim)
+                break
+    if not bulunan and not _TESCIL.search(t):
+        bulunan = set(adaylar(t))
+    return next(iter(bulunan)) if len(bulunan)==1 else ""
 
 def tank_no_bul(metin):
     """Tank/konteyner numarasini bulur. Once guvenilir bir etiketin
@@ -471,8 +519,18 @@ def tank_no_bul(metin):
 
 
 def sasi_bul(metin):
-    m = SASI_RE.search(metin.upper())
-    return temizle_ad(m.group(0)) if m else ""
+    t = _klasor_adi_normalize(metin)
+    def al(x):
+        return {m[0] for m in SASI_RE.finditer(x) if re.search("[A-Z]", m[0]) and re.search("[0-9]",m[0])}
+    aday = set()
+    for e in _VIN.finditer(t):
+        alan = t[e.end():e.end()+96]
+        aday.update(al(alan))
+        boluk = re.match(r"[\s.:#-]*((?:[A-HJ-NPR-Z0-9][ \t-]*){16}[A-HJ-NPR-Z0-9])\b",alan)
+        if boluk:
+            aday.update(al(re.sub(r"[ \t-]","",boluk[1])))
+    aday = aday or al(t)
+    return next(iter(aday)) if len(aday)==1 else ""
 
 
 def kapasite_bul(metin):
@@ -628,11 +686,24 @@ def belge_turu_bul(metin, dosya_adi="", ozel_kelimeler=None, kirmizi_serit=False
                 return True
         return False
 
+    bas = _klasor_adi_normalize(" ".join(metin.split()))
+    vin = sasi_bul(metin)
+    if re.search(r"\b(?:FENNI MUAYENE|TUVTURK|ARAC MUAYENE RAPORU|VEHICLE INSPECTION REPORT)\b",bas):
+        return "FENNI MUAYENE"
+    if re.search(r"\b(?:T9|T 9|ADR UYGUNLUK BELGESI|CERTIFICATE OF APPROVAL FOR VEHICLES|TEHLIKELI MADDELER TASIYAN ARACLAR ICIN ONAY)\b",bas) and "GECICI" not in bas and "MUAYENE SERTIFIKASI" not in bas:
+        return "T9"
+    if _TESCIL.search(bas) and _VIN.search(bas) and re.search(r"\b(?:ADR|FL AT|AT FL|ARAC TIPI|VEHICLE DESIGNATION|ONAY SERTIFIKASI|TASIT UYGUNLUK)\b",bas) and not re.search(r"RUHSAT|TESCIL BELGESI|SIGORTA|MUAYENE SERTIFIKASI|GECICI|TASIT KARTI",bas):
+        return "T9"
+    if vin and not re.search(r"SIGORTA|TESCIL BELGESI|TASIT KARTI|RUHSAT|GECICI",bas):
+        if re.search(r"MUAYENE SERTIFIKASI|TANK KODU|TANK MUAYENE|TANK CODE|BASINC|PRESSURE|INSPECTION|KAPASITE|CAPACITY|PERIYODIK MUAYENE",bas):
+            return SERTIFIKA
+    if not vin and "MUAYENE SERTIFIKASI" in bas and "TANK" in bas and "KONTEYNER" not in bas and "CONTAINER" not in bas:
+        return SERTIFIKA
     # Once: kullanicinin OVERRIDE ETTIGI tum kategorileri kontrol et.
     # (Sozlukteki sira = kullanicinin ekleme sirasi; ilk eslesen kazanir.)
     for kategori in ozel_kelimeler.keys():
         if _override_edilmis(kategori) and _ozel_eslesiyor(kategori):
-            return kategori
+            return SERTIFIKA if vin and kategori == "TANK BASINC RAPORU" else kategori
 
     if not _override_edilmis("YUKSEKTE CALISABILIR SAGLIK RAPORU") and (
         "YÇ" in ad or "YC" in ad or "YUKSEKTE" in m or "YÜKSEKTE" in m):
@@ -662,6 +733,8 @@ def belge_turu_bul(metin, dosya_adi="", ozel_kelimeler=None, kirmizi_serit=False
     for tur, eslesme in tur_kurallari:
         if eslesme and not _override_edilmis(tur):
             return tur
+    if vin and _VIN.search(bas) and not plaka_bul(metin) and not re.search("SIGORTA|SIZDIRMAZLIK|RUHSAT|TESCIL BELGESI|TASIT KARTI",bas):
+        return SERTIFIKA
     if uygunluk:
         return "DIGER BELGELER"
 
@@ -671,7 +744,7 @@ def belge_turu_bul(metin, dosya_adi="", ozel_kelimeler=None, kirmizi_serit=False
                             "DANGEROUS GOODS DRIVER" in m or "ADR SURUCU" in m or "ADR SÜRÜCÜ" in m)))):
         return "SRC5"
 
-    if not _override_edilmis("TANK BASINC RAPORU"):
+    if not vin and not _override_edilmis("TANK BASINC RAPORU"):
         tank_ifadeleri = [
             "TANK CONTAINER PERIODIC INSPECTION REPORT", "PERIODIC INSPECTION REPORT",
             "DATE NEXT INSPECTION DUE", "NEXT INSPECTION DUE",
@@ -956,7 +1029,9 @@ def yeni_dosya_adi_olustur(tur, bilgi, eski_ad, uzanti):
 
     if tur in {"ISOPA", "SRC5", "YUKSEKTE CALISABILIR SAGLIK RAPORU"}:
         kimlik = bilgi.get("surucu") or temizle_ad(Path(eski_ad).stem, 40)
-    elif tur in {"T9", "TASIT UYGUNLUK GECICI BELGE", "TASIT UYGUNLUK MUAYENE SERTIFIKASI"}:
+    elif tur in {"T9", SERTIFIKA}:
+        kimlik = " ".join(filter(None, (bilgi.get("plaka"), bilgi.get("sasi"))))
+    elif tur == "TASIT UYGUNLUK GECICI BELGE":
         kimlik = bilgi.get("plaka") or tank_no or bilgi.get("sasi") or temizle_ad(Path(eski_ad).stem, 40)
     else:
         kimlik = (
@@ -1072,16 +1147,26 @@ def dosya_isle(dosya_yolu, ana_klasor, ozel_kelimeler=None, *, ikinci=False):
             sonuc["Hata"] = str(hata)
         tur = belge_turu_bul(metin, ozel_kelimeler=ozel_kelimeler, kirmizi_serit=serit)
         bilgi = bilgi_cek(metin, ozel_kelimeler=ozel_kelimeler, tur=tur, tarih_oku=uzanti in PDF_EXT)
+        if tur in {"T9", SERTIFIKA, "FENNI MUAYENE"}:
+            bilgi["tank_no"] = bilgi["yabanci_plaka"] = ""
         kimlik = (
-            bilgi["surucu"] if tur in {"ISOPA", "SRC5", "YUKSEKTE CALISABILIR SAGLIK RAPORU"}
+            bilgi["plaka"] if tur == "T9"
+            else bilgi["surucu"] if tur in {"ISOPA", "SRC5", "YUKSEKTE CALISABILIR SAGLIK RAPORU"}
             else bilgi["plaka"] or bilgi["sasi"] if tur in {"RUHSAT", "TASIT KARTI"}
             else bilgi["yabanci_plaka"] if tur == "YABANCI PLAKA"
             else bilgi["tank_no"] or bilgi["plaka"] or bilgi["sasi"]
         )
+        gecmis = TARIHI_GECMIS in kaynak.relative_to(arsiv).parts[:-1]
+        if gecmis:
+            kok = arsiv / TARIHI_GECMIS
         if not metin or tur == "DIGER BELGELER" or not kimlik:
             if uzanti in PDF_EXT and not ikinci:
                 return None
-            if uzanti in PDF_EXT or tur == "DIGER BELGELER":
+            sonuc.update({"Plaka": bilgi["plaka"], "Şasi No": bilgi["sasi"], "Geçerlilik Tarihi": bilgi["tarih"]})
+            sonuc["Hata"] = sonuc["Hata"] or ("Metin alınamadı" if not metin else "T9 tescil plakası eksik veya çelişkili" if tur=="T9" else "Tür belirsiz" if tur=="DIGER BELGELER" else "Kimlik eksik")
+            if uzanti in PDF_EXT and (_pdf_son_gun(metin,tur,bilgi["tarih"]) or date.max) < date.today():
+                kok = arsiv / TARIHI_GECMIS
+            if uzanti in PDF_EXT or tur in {"DIGER BELGELER","T9"}:
                 hedef = kok / ("OKUNAMAYAN PDF" if uzanti in PDF_EXT else "INCELENECEK")
             else:
                 hedef = kok / BELGE_KLASORLERI[tur]
@@ -1099,6 +1184,8 @@ def dosya_isle(dosya_yolu, ana_klasor, ozel_kelimeler=None, *, ikinci=False):
         if uzanti in PDF_EXT:
             sinir = _pdf_son_gun(metin, tur, bilgi["tarih"])
             sonuc["_tarih_siniri"] = sinir
+            if sinir:
+                bilgi["tarih"] = sinir.strftime("%d.%m.%Y")
             if sinir and sinir < date.today():
                 kok = arsiv / TARIHI_GECMIS
         yeni_ad = yeni_dosya_adi_olustur(tur, bilgi, eski_ad, uzanti)
@@ -1153,7 +1240,7 @@ def _tarama_yurut(ana, dosyalar, rapor_adi, log_callback, progress_callback):
     ikinci_tur = {
         yol for yol in _tarama_dosyalari(okunamayan, korumali)
         if yol.suffix.lower() in PDF_EXT and not _elle_duzeltilmis_mi(yol.name)
-    } if okunamayan.name not in korumali and not okunamayan.is_symlink() else set()
+    } if rapor_adi != "ISLEM RAPORU" and okunamayan.name not in korumali and not okunamayan.is_symlink() else set()
     ikinci_tur.difference_update(dosyalar)
     toplam = len(dosyalar)
 
@@ -1165,7 +1252,7 @@ def _tarama_yurut(ana, dosyalar, rapor_adi, log_callback, progress_callback):
         if log_callback:
             log_callback(f"{sonuc['İşlem Durumu']}: {sonuc['Eski Dosya Adı']}")
 
-    with ThreadPoolExecutor(max_workers=min(2, max(1, (os.cpu_count() or 1) - 1))) as havuz:
+    with ThreadPoolExecutor(max_workers=min(4, max(1, (os.cpu_count() or 1) // 2))) as havuz:
         bekleyen = {havuz.submit(dosya_isle, yol, ana, ozel): yol for yol in dosyalar}
         for sayi, islem in enumerate(as_completed(bekleyen), 1):
             sonuc = islem.result()
@@ -1439,13 +1526,17 @@ def zorla_yeniden_oku(ana_klasor, log_callback=None, progress_callback=None):
     dosyalar = [] if okunamayan.name in korumali or not okunamayan.is_dir() else [
         yol for yol in _tarama_dosyalari(okunamayan, korumali) if yol.suffix.lower() in PDF_EXT
     ]
+    if TARIHI_GECMIS not in korumali and okunamayan.name not in korumali:
+        eski = ana / TARIHI_GECMIS / okunamayan.name
+        if not eski.is_symlink() and not eski.parent.is_symlink():
+            dosyalar.extend(y for y in _tarama_dosyalari(eski, korumali) if y.suffix.lower() in PDF_EXT)
     return _tarama_yurut(ana, dosyalar, "OKUNAMAYAN TEKRAR DENE", log_callback, progress_callback)
 
 
 def tum_dosyalari_yeniden_tara(ana_klasor, log_callback=None, progress_callback=None):
     ana = klasorleri_hazirla(ana_klasor)
     korumali, _ = korumali_klasorleri_oku(ana)
-    atla = korumali | {"ISLEM RAPORLARI", ESKI_DOSYALAR, TARIHI_GECMIS}
+    atla = korumali | {"ISLEM RAPORLARI", ESKI_DOSYALAR}
     dosyalar = [yol for yol in _tarama_dosyalari(ana, atla) if yol.suffix.lower() in OKUNABILIR_EXT]
     return _tarama_yurut(ana, dosyalar, "TUMUNU YENIDEN TARA", log_callback, progress_callback)
 

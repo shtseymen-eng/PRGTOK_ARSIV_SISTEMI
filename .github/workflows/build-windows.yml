@@ -5,9 +5,14 @@ on:
     branches: [ main ]
   workflow_dispatch: {}
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.VERSION }}
     steps:
       - uses: actions/checkout@v4
 
@@ -23,7 +28,6 @@ jobs:
       - name: Install Tesseract via choco
         run: |
           choco install tesseract -y --no-progress
-          refreshenv
           echo "Tesseract installed"
 
       - name: Install Turkish language for Tesseract
@@ -58,7 +62,7 @@ jobs:
         run: |
           $content = Get-Content motor.py -Raw -Encoding UTF8
           $match = [regex]::Match($content, 'SURUM = "([0-9.]+)"')
-          $ver = if ($match.Success) { $match.Groups[1].Value } else { "2.7.0" }
+          $ver = if ($match.Success) { $match.Groups[1].Value } else { "2.8.0" }
           echo "VERSION=$ver" >> $env:GITHUB_OUTPUT
           echo "Surum: $ver"
 
@@ -74,3 +78,31 @@ jobs:
           name: PRGTOK_EXE_v${{ steps.version.outputs.VERSION }}
           path: dist/PRGTOK_ARSIV_SISTEMI/
           if-no-files-found: error
+
+      - name: Test archive, scanned PDF and user interface
+        run: python test_arsiv.py
+
+      - name: Check packaged application
+        shell: pwsh
+        run: |
+          $app = Start-Process "dist/PRGTOK_ARSIV_SISTEMI/PRGTOK_ARSIV_SISTEMI.exe" -PassThru
+          Start-Sleep 16
+          $app.Refresh()
+          if ($app.HasExited -or $app.MainWindowHandle -eq 0 -or $app.MainWindowTitle -notmatch "PRGTOK") { throw "Window unavailable" }
+          $app.CloseMainWindow()
+
+  release_280:
+    needs: build
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.version == '2.8.0'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PRGTOK_Kurulum_v2.8.0
+          path: installer/cikti
+      - name: Publish verified 2.8.0 installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create v2.8.0 --repo "${{ github.repository }}" installer/cikti/PRGTOK_Arsiv_Kurulum_v2.8.0.exe --target "${{ github.sha }}" --title "PRGTOK 2.8.0" --notes "Tescil ve şasi ayrımı, geçmiş raporlar, kompakt ekran ve toplu OCR."

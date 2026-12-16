@@ -303,7 +303,13 @@ class PRGTOKApp(ctk.CTk):
         self.result_title = ctk.CTkLabel(
             self.table_frame, text="Tarama Sonuçları", font=("Arial", 15, "bold"), anchor="w"
         )
-        self.result_title.grid(row=0, column=0, padx=14, pady=10, sticky="ew")
+        self.result_title.grid(row=0, column=0, padx=14, pady=3, sticky="w")
+        nav = ctk.CTkFrame(self.table_frame,fg_color=RENK_PANEL)
+        nav.grid(row=0,column=0,padx=8,sticky="e")
+        ctk.CTkButton(nav,text="‹",width=34,command=lambda:self._sayfa_goster(-1)).pack(side="left")
+        self.sayfa_label=ctk.CTkLabel(nav,text="0 kayıt")
+        self.sayfa_label.pack(side="left",padx=6)
+        ctk.CTkButton(nav,text="›",width=34,command=lambda:self._sayfa_goster(1)).pack(side="left")
 
         columns = [
             "Plaka", "Şasi No", "Belge Türü", "İşlem Durumu", "Hata", "Yeni Dosya Adı", "Tank No",
@@ -457,7 +463,7 @@ class PRGTOKApp(ctk.CTk):
             self.status.configure(text=f"● Tarama tamamlandı. İşlenen kayıt: {len(df)}")
             self.ozet_yenile()
             self._son_tarama_etiketini_guncelle()
-            self.tablo_doldur(df.tail(300))
+            self.tablo_doldur(df)
 
         self._arka_planda_calistir(is_yap, bitince)
 
@@ -476,11 +482,29 @@ class PRGTOKApp(ctk.CTk):
         self._tam_yol_haritasi.clear()
 
         if df is None or df.empty:
+            self.sayfa_label.configure(text="0 kayıt")
+            if hasattr(self,"_veri"):
+                del self._veri
             return
 
         gosterim_kolonlari = list(self.tree["columns"])
 
-        for row in df.fillna("").to_dict("records"):
+        self._veri = df.fillna("")
+        self._sayfa = 0
+        self._sayfa_goster(0)
+
+    def _sayfa_goster(self, yon):
+        if not hasattr(self, "_veri"):
+            return
+        df = self._veri
+        adet = max(1,(len(df)+299)//300)
+        self._sayfa = max(0,min(adet-1,self._sayfa+yon))
+        self.sayfa_label.configure(text=f"{self._sayfa+1} / {adet}  ·  {len(df)} kayıt")
+        for item in self.tree.get_children():
+            self.tree.delete(item)
+        self._tam_yol_haritasi.clear()
+        bas = self._sayfa * 300
+        for row in df.iloc[bas:bas+300].to_dict("records"):
             tam_yol = row.get("Tam Yol", "") or os.path.join(
                 str(row.get("Yeni Klasör", "")), str(row.get("Yeni Dosya Adı", ""))
             )
@@ -595,7 +619,7 @@ class PRGTOKApp(ctk.CTk):
             self.ozet_yenile()
             self._son_tarama_etiketini_guncelle()
             if df is not None and not df.empty:
-                self.tablo_doldur(df.tail(300))
+                self.tablo_doldur(df)
 
         self._arka_planda_calistir(is_yap, bitince)
 
@@ -620,7 +644,7 @@ class PRGTOKApp(ctk.CTk):
             gecmis = (df["İşlem Durumu"] == "TARİHİ GEÇMİŞ").sum() if not df.empty else 0
             self._durum_guncelle(f"● Tarih kontrolü tamamlandı. Taranan: {len(df)} • Tarihi geçmiş: {gecmis}")
             self.ozet_yenile()
-            self.tablo_doldur(df.tail(300))
+            self.tablo_doldur(df)
 
         self._arka_planda_calistir(
             lambda: tarih_kontrolu(yol, self._tarama_durumu, self._ilerleme_guncelle),

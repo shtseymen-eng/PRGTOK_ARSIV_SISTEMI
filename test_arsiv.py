@@ -50,4 +50,7 @@ if __name__ == "__main__":
     app.tablo_doldur(df)
     app.update()
     assert app.tree.winfo_ismapped()
+    app.tablo_doldur(m.pd.concat([df]*301, ignore_index=True))
+    app._sayfa_goster(1)
+    assert len(app.tree.get_children())==1
     app.destroy()

@@ -37,6 +37,9 @@ jobs:
           Invoke-WebRequest -Uri $url -OutFile "$tessdata\tur.traineddata"
           echo "Turkish language data installed"
 
+      - name: Test archive, scanned PDF and user interface
+        run: python -X utf8 test_arsiv.py
+
       - name: Build EXE with PyInstaller
         shell: cmd
         run: >
@@ -46,6 +49,7 @@ jobs:
           --add-data "assets;assets"
           --add-data "main_paned.py;."
           --add-data "C:\Program Files\Tesseract-OCR;tesseract"
+          --collect-all customtkinter
           --hidden-import fitz
           main.py
 
@@ -79,8 +83,6 @@ jobs:
           path: dist/PRGTOK_ARSIV_SISTEMI/
           if-no-files-found: error
 
-      - name: Test archive, scanned PDF and user interface
-        run: python test_arsiv.py
 
       - name: Check packaged application
         shell: pwsh

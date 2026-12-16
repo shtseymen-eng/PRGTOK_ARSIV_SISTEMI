@@ -1,0 +1,51 @@
+name: PRGTOK 2.8.1 screen
+on:
+  push:
+    branches: [preview/prgtok-281-screen]
+permissions:
+  contents: read
+jobs:
+  screen:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -q customtkinter pillow pandas pymupdf python-docx pywin32
+      - shell: python
+        run: |
+          import os,sys,ctypes,win32gui,win32ui
+          sys.path.insert(0,os.getcwd())
+          from main import PRGTOKApp
+          from PIL import Image
+          app=PRGTOKApp()
+          app.after(700,app.quit)
+          app.mainloop()
+          app.state("normal")
+          app.update()
+          app.maxsize(1600,1200)
+          app.geometry("1266x960+0+0")
+          app.after(900,app.quit)
+          app.mainloop()
+          hwnd=win32gui.GetParent(app.winfo_id())
+          left,top,right,bottom=win32gui.GetWindowRect(hwnd)
+          w,h=right-left,bottom-top
+          print(w,h,app.tree.winfo_geometry())
+          dc=win32ui.CreateDCFromHandle(win32gui.GetWindowDC(hwnd))
+          mem=dc.CreateCompatibleDC()
+          bmp=win32ui.CreateBitmap()
+          bmp.CreateCompatibleBitmap(dc,w,h)
+          mem.SelectObject(bmp)
+          assert ctypes.windll.user32.PrintWindow(hwnd,mem.GetSafeHdc(),2)
+          im=Image.frombuffer("RGB",(w,h),bmp.GetBitmapBits(True),"raw","BGRX",0,1)
+          im.save("PRGTOK-2.8.1.png")
+          assert im.convert('L').getextrema()[1]>150
+          app.destroy()
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screen
+          path: PRGTOK-2.8.1.png
+          retention-days: 1

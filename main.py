@@ -22,7 +22,8 @@ from pathlib import Path
 from tkinter import filedialog, ttk, messagebox, Toplevel
 
 import customtkinter as ctk
-from PIL import Image
+import tkinter as tk
+from PIL import Image, ImageTk, ImageOps
 
 from motor import (
     SURUM,
@@ -205,6 +206,36 @@ class PRGTOKApp(ctk.CTk):
         self.main.grid_columnconfigure(0, weight=1)
         self.main.grid_rowconfigure(7, weight=1, minsize=110)
 
+        # Liman fotoğrafı genişliğe göre kırpılır, yazı sağda kalır.
+        self.banner = tk.Canvas(self.main, height=72, highlightthickness=0, bd=0, bg=RENK_PANEL)
+        self.banner.grid(row=0,column=0,padx=16,pady=(9,0),sticky="ew")
+        self.photo_source = None
+        for name in ("header.jpg","terminal.jpg"):
+            path = self.assets / name
+            if path.is_file():
+                with Image.open(path) as src:
+                    self.photo_source = src.convert("RGB")
+                break
+        def banner_ciz(event):
+            w,h = event.width,event.height
+            if min(w,h)<5:
+                return
+            bar = self.banner
+            bar.delete("all")
+            if self.photo_source is not None:
+                img = ImageOps.fit(self.photo_source,(w,h),method=Image.Resampling.LANCZOS,centering=(.5,.44))
+                mask = Image.new("L",(w,1))
+                mask.putdata([int(225*max(0,min(1,(x/w-.47)/.33))) for x in range(w)])
+                img.paste((6,24,41),(0,0,w,h),mask.resize((w,h)))
+                self.banner_photo = ImageTk.PhotoImage(img,master=bar)
+                bar.create_image(0,0,image=self.banner_photo,anchor="nw")
+            size = max(12,min(26,int(w*.023),int(h*.42)))
+            bar.create_text(w-18,h*.60 if h>=65 else h*.5,text="PRGTOK Arşiv Sistemi",
+                            font=("Segoe UI",-size,"bold"),fill="white",anchor="e")
+            if h>=65:
+                bar.create_text(w-19,h*.29,text="POLİPORT   /   PREGATE",fill="#9DE8FF",
+                                font=("Segoe UI",-max(10,size//2),"bold"),anchor="e")
+        self.banner.bind("<Configure>",banner_ciz)
         self.top_bar = ctk.CTkFrame(self.main, fg_color="transparent")
         self.top_bar.grid(row=1, column=0, padx=18, pady=(12, 0), sticky="ew")
         self.top_bar.grid_columnconfigure(0, weight=1)
@@ -269,34 +300,34 @@ class PRGTOKApp(ctk.CTk):
             self.cat_frame.grid_columnconfigure(i, weight=1)
 
         categories = [
-            ("TANK BASINC RAPORU", "TANK BASINC RAPORU"),
+            ("TANK BASINC RAPORU", "Tank basınç raporu"),
             ("ISOPA", "ISOPA"),
             ("T9", "T9"),
-            ("RUHSAT", "RUHSAT"),
-            ("TASIT KARTI", "TAŞIT KARTI"),
+            ("RUHSAT", "Ruhsat"),
+            ("TASIT KARTI", "Taşıt kartı"),
             ("TASIT UYGUNLUK MUAYENE SERTIFIKASI", "Muayene sertifikası"),
-            ("TASIT UYGUNLUK GECICI BELGE", "UYGUNLUK GEÇİCİ BELGE"),
-            ("TRAFIK SIGORTASI", "TRAFIK SIGORTASI"),
-            ("TEHLIKELI MADDE SIGORTASI", "TEHLIKELI MADDE SIGORTASI"),
-            ("FENNI MUAYENE", "FENNI MUAYENE"),
-            ("SIZDIRMAZLIK", "SIZDIRMAZLIK"),
+            ("TASIT UYGUNLUK GECICI BELGE", "Geçici uygunluk"),
+            ("TRAFIK SIGORTASI", "Trafik sigortası"),
+            ("TEHLIKELI MADDE SIGORTASI", "Tehlikeli madde sigortası"),
+            ("FENNI MUAYENE", "Fenni muayene"),
+            ("SIZDIRMAZLIK", "Sızdırmazlık"),
             ("YUKSEKTE CALISABILIR SAGLIK RAPORU", "Sağlık raporu"),
             ("SRC5", "SRC5"),
-            ("YABANCI PLAKA", "YABANCI PLAKA"),
-            ("DIGER BELGELER", "DIGER BELGELER"),
-            ("FARKLI FORMAT DOSYALAR", "FARKLI FORMAT DOSYALAR"),
-            ("OKUNAMAYAN PDF", "OKUNAMAYAN PDF"),
-            ("ESKI DOSYALAR", "ESKİ DOSYALAR"),
-            ("TARIHI GECMIS", "TARİHİ GEÇMİŞ"),
+            ("YABANCI PLAKA", "Yabancı plaka"),
+            ("DIGER BELGELER", "Diğer belgeler"),
+            ("FARKLI FORMAT DOSYALAR", "Farklı formatlar"),
+            ("OKUNAMAYAN PDF", "Okunamayan PDF"),
+            ("ESKI DOSYALAR", "Eski dosyalar"),
+            ("TARIHI GECMIS", "Tarihi geçmiş"),
         ]
         self.cat_labels = {}
         for i, (cat, label) in enumerate(categories):
             r, c = divmod(i, 4)
             box = ctk.CTkFrame(self.cat_frame, fg_color=RENK_KART, corner_radius=10)
             box.grid(row=r, column=c, padx=6, pady=6, sticky="ew")
-            val = ctk.CTkLabel(box, text="0", height=22, font=("Arial", 12, "bold"))
-            val.pack(side="right", padx=4)
-            ctk.CTkLabel(box, text=label, wraplength=115, height=22, font=("Arial", 10)).pack(side="left", padx=3)
+            val = ctk.CTkLabel(box, text="0", height=25, text_color="#9DE8FF", font=("Arial", 13, "bold"))
+            val.pack(side="right", padx=7)
+            ctk.CTkLabel(box, text=label, wraplength=120, height=25, font=("Arial", 11)).pack(side="left", padx=3)
             self.cat_labels[cat] = val
 
         self.table_frame = ctk.CTkFrame(self.main, fg_color=RENK_PANEL, corner_radius=12)
@@ -321,7 +352,16 @@ class PRGTOKApp(ctk.CTk):
         ]
         col_widths = {"Hata": 315, "Şasi No": 175, "Belge Türü": 245, "İşlem Durumu": 180,"Yeni Dosya Adı": 220, "Dosya Konumu": 340, "Son İşlem Tarihi": 130}
 
-        self.tree = ttk.Treeview(self.table_frame, columns=columns, show="headings", height=5)
+        style = ttk.Style(self)
+        if "clam" in style.theme_names():
+            style.theme_use("clam")
+        style.configure("Arsiv.Treeview",background="#10283D",fieldbackground="#10283D",
+                        foreground="#E4F0FA",borderwidth=0,rowheight=25,font=("Segoe UI",9))
+        style.configure("Arsiv.Treeview.Heading",background="#1A405C",foreground="white",
+                        relief="flat",padding=5,font=("Segoe UI",9,"bold"))
+        style.map("Arsiv.Treeview",background=[("selected","#246B9C")],foreground=[("selected","white")])
+        style.map("Arsiv.Treeview.Heading",background=[("active","#28516F")])
+        self.tree = ttk.Treeview(self.table_frame, style="Arsiv.Treeview", columns=columns, show="headings", height=5)
         for col in columns:
             self.tree.heading(col, text=col)
             self.tree.column(col, width=col_widths.get(col, 135), stretch=False, anchor="w")
@@ -337,8 +377,11 @@ class PRGTOKApp(ctk.CTk):
                 return
             oran = self.main._get_widget_scaling()
             w, h = event.width/oran, event.height/oran
-            n = max(2,min(5,int((w-310)/155)))
-            durum = (n,h<560)
+            n = max(2,min(5,int((w-310)/170)))
+            banner_h = max(38,min(150,round((h-540)*.35)))
+            cat_h = min(220 if h>=850 else 185 if h>=690 else 135 if h>=590 else 72,
+                        ((len(categories)+n-1)//n)*(40 if h>=850 else 32)+28)
+            durum = (n,h<560,banner_h,cat_h,h>=850,oran)
             if getattr(self,"_son_olcu",None)==durum:
                 return
             self._son_olcu = durum
@@ -346,14 +389,17 @@ class PRGTOKApp(ctk.CTk):
                 val.master.grid_configure(row=i//n,column=i%n,padx=2,pady=2)
             for i in range(5):
                 self.cat_frame.grid_columnconfigure(i,weight=int(i<n),uniform="sayi")
-            self.cat_host.configure(height=60 if h<560 else 115)
+            self.banner.configure(height=round(banner_h*oran))
+            self.cat_host.configure(height=cat_h)
+            for val in self.cat_labels.values():
+                val.configure(height=35 if h>=850 else 25)
             if h<560:
                 self.stats_frame.grid_remove()
             else:
                 self.stats_frame.grid()
         self.bind("<Configure>",uyum,add="+")
         self.status = ctk.CTkLabel(
-            self.main, text="● Sistem hazır", anchor="w", text_color="#2E7D32"
+            self.main, text="● Sistem hazır", anchor="w", text_color="#78D9AF"
         )
         self.status.grid(row=8, column=0, padx=18, pady=(0, 8), sticky="ew")
 

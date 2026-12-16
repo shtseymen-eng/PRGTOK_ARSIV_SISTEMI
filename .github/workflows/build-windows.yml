@@ -66,7 +66,7 @@ jobs:
         run: |
           $content = Get-Content motor.py -Raw -Encoding UTF8
           $match = [regex]::Match($content, 'SURUM = "([0-9.]+)"')
-          $ver = if ($match.Success) { $match.Groups[1].Value } else { "2.8.0" }
+          $ver = if ($match.Success) { $match.Groups[1].Value } else { "2.8.1" }
           echo "VERSION=$ver" >> $env:GITHUB_OUTPUT
           echo "Surum: $ver"
 
@@ -93,18 +93,18 @@ jobs:
           if ($app.HasExited -or $app.MainWindowHandle -eq 0 -or $app.MainWindowTitle -notmatch "PRGTOK") { throw "Window unavailable" }
           $app.CloseMainWindow()
 
-  release_280:
+  release_281:
     needs: build
-    if: github.ref == 'refs/heads/main' && needs.build.outputs.version == '2.8.0'
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.version == '2.8.1'
     runs-on: windows-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: PRGTOK_Kurulum_v2.8.0
+          name: PRGTOK_Kurulum_v2.8.1
           path: installer/cikti
-      - name: Publish verified 2.8.0 installer
+      - name: Publish verified 2.8.1 installer
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create v2.8.0 --repo "${{ github.repository }}" installer/cikti/PRGTOK_Arsiv_Kurulum_v2.8.0.exe --target "${{ github.sha }}" --title "PRGTOK 2.8.0" --notes "Tescil ve şasi ayrımı, geçmiş raporlar, kompakt ekran ve toplu OCR."
+        run: gh release create v2.8.1 --repo "${{ github.repository }}" installer/cikti/PRGTOK_Arsiv_Kurulum_v2.8.1.exe --target "${{ github.sha }}" --title "PRGTOK 2.8.1" --notes "Poliport görseli, genişletilmiş kategori alanı ve uyumlu sonuç tablosu."

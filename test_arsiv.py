@@ -61,4 +61,19 @@ if __name__ == "__main__":
     app.tablo_doldur(m.pd.concat([df]*301, ignore_index=True))
     app._sayfa_goster(1)
     assert len(app.tree.get_children())==1
+    assert app.banner.winfo_ismapped() and hasattr(app,"banner_photo")
+    app.state("normal")
+    app.update()
+    app.geometry("1266x960+0+0")
+    app._ilerleme_goster()
+    app.update()
+    print("Layout",app.winfo_geometry(),app.banner.winfo_geometry(),app.cat_host.winfo_geometry(),app.tree.winfo_geometry())
+    assert app.banner.winfo_height()>=35 and app.tree.winfo_height()>80
+    if app.winfo_height()>=900:
+        assert app.banner.winfo_height()>=110
+        assert app.cat_host.winfo_height()>=175
+        assert app.tree.winfo_height()<app.winfo_height()*.5
+        last=list(app.cat_labels.values())[-1]
+        assert last.winfo_rooty()+last.winfo_height()<=app.cat_host.winfo_rooty()+app.cat_host.winfo_height()
+    assert not errors,errors
     app.destroy()

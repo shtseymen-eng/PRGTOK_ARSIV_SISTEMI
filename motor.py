@@ -20,7 +20,7 @@ import fitz
 from PIL import Image, ImageOps, ImageSequence
 from docx import Document
 
-SURUM = "2.8.0"
+SURUM = "2.8.1"
 ESKI_DOSYALAR = "ESKI DOSYALAR"
 TARIHI_GECMIS = "TARIHI GECMIS"
 

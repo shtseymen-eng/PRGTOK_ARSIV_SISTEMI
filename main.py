@@ -487,7 +487,7 @@ class PRGTOKApp(ctk.CTk):
                 del self._veri
             return
 
-        gosterim_kolonlari = list(self.tree["columns"])
+
 
         self._veri = df.fillna("")
         self._sayfa = 0
@@ -497,6 +497,7 @@ class PRGTOKApp(ctk.CTk):
         if not hasattr(self, "_veri"):
             return
         df = self._veri
+        gosterim_kolonlari = list(self.tree["columns"])
         adet = max(1,(len(df)+299)//300)
         self._sayfa = max(0,min(adet-1,self._sayfa+yon))
         self.sayfa_label.configure(text=f"{self._sayfa+1} / {adet}  ·  {len(df)} kayıt")
